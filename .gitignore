@@ -1,0 +1,17 @@
+# Python-generated files
+__pycache__/
+*.py[oc]
+build/
+dist/
+wheels/
+*.egg-info
+
+# Virtual environments
+.venv
+
+# M5 data, artifacts, and OS files
+data/
+artifacts/
+mlruns/
+.DS_Store
+Thumbs.db
