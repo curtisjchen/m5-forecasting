@@ -1,0 +1,7 @@
+paths:
+  raw_dir: "data/raw"
+  processed_dir: "data/processed"
+
+data:
+  sales_file: "sales_train_evaluation.csv"
+  stores: ["CA_1"]
