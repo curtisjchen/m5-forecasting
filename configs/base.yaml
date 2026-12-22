@@ -1,7 +1,67 @@
 paths:
   raw_dir: "data/raw"
   processed_dir: "data/processed"
+  artifacts_dir: "artifacts"
 
 data:
   sales_file: "sales_train_evaluation.csv"
   stores: ["CA_1"]
+
+features:
+  horizon: 28
+  steps:
+    lags:
+      windows: [28, 35, 42, 56]
+    rolling:
+      shift: 28
+      windows: [7, 28]
+    price:
+      pct_change_windows: [7, 28]
+    calendar: {}
+
+training:
+  experiment_name: "m5-forecasting"
+  test_days: 28            # Final untouched lockbox window
+  evaluate_lockbox: true   # Set to false while tuning features/hyperparameters
+  train_days: 365          # Sliding window per fold; set to null for expanding window
+  cv:
+    n_folds: 4
+    val_days: 28
+    step_days: 90          # 90-day spacing covers all 4 seasons across the year
+  categorical_cols: ["item_id", "dept_id", "cat_id", "store_id", "state_id"]
+  feature_cols:
+    - "item_id"
+    - "dept_id"
+    - "cat_id"
+    - "store_id"
+    - "state_id"
+    - "sell_price"
+    - "wday"
+    - "month"
+    - "year"
+    - "snap_CA"
+    - "day_of_month"
+    - "is_weekend"
+    - "has_event"
+    - "sales_lag_28"
+    - "sales_lag_35"
+    - "sales_lag_42"
+    - "sales_lag_56"
+    - "sales_rmean_7_s28"
+    - "sales_rstd_7_s28"
+    - "sales_rmean_28_s28"
+    - "sales_rstd_28_s28"
+    - "price_pct_change_7"
+    - "price_pct_change_28"
+  lgbm_params:
+    objective: "tweedie"
+    tweedie_variance_power: 1.1
+    learning_rate: 0.05
+    num_leaves: 63
+    n_estimators: 500
+    subsample_for_bin: 50000
+    colsample_bytree: 0.8
+    subsample: 0.8
+    random_state: 42
+    n_jobs: -1
+    verbose: -1
