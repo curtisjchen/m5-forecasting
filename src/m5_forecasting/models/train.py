@@ -1,3 +1,4 @@
+import json
 from dataclasses import dataclass
 from datetime import date, timedelta
 from pathlib import Path
@@ -7,6 +8,8 @@ import mlflow
 import numpy as np
 import polars as pl
 import yaml
+
+from m5_forecasting.models.calibration import apply_cqr_offsets, fit_cqr_offsets
 
 
 @dataclass(frozen=True)
@@ -205,6 +208,7 @@ def train_model(config_path: Path = Path("configs/base.yaml")) -> Path | None:
         best_iters: dict[str, list[int]] = {"mean": []}
         for q in quantiles:
             best_iters[_quantile_tag(q)] = []
+        cal_data: dict | None = None
 
         for split in folds:
             train_df = filter_date_window(df, split.train_start, split.train_end)
@@ -241,15 +245,22 @@ def train_model(config_path: Path = Path("configs/base.yaml")) -> Path | None:
                 q_model.fit(
                     X_train,
                     y_train,
-                    eval_set=[(X_val, y_val)],
+                    eval_X=X_val,
+                    eval_y=y_val,
                     callbacks=[lgb.early_stopping(stopping_rounds=50, verbose=False)],
                 )
                 raw_q_preds[q] = np.clip(q_model.predict(X_val), 0.0, None)
                 best_iters[_quantile_tag(q)].append(int(q_model.best_iteration_))
 
-            _, q_metrics = _evaluate_quantiles(y_val, raw_q_preds, quantiles)
+            fixed_q_preds, q_metrics = _evaluate_quantiles(y_val, raw_q_preds, quantiles)
             combined_metrics = {**point_metrics, **q_metrics}
             fold_metrics_list.append(combined_metrics)
+
+            cal_data = {
+                "y_val": y_val,
+                "pred_mean": mean_pred,
+                "q_preds": fixed_q_preds,
+            }
 
             for name, val in combined_metrics.items():
                 mlflow.log_metric(f"fold_{split.fold}_{name}", val)
@@ -358,6 +369,50 @@ def train_model(config_path: Path = Path("configs/base.yaml")) -> Path | None:
                     pl.Series(f"pred_{tag}", fixed_lockbox_q[q], dtype=pl.Float32)
                 )
 
+            # 4b. Optional One-Sided CQR calibration fitted on most recent CV fold
+            cal_cfg = cfg.get("calibration", {})
+            cal_mode = cal_cfg.get("mode", "scaled")
+            cqr_cov_str: str | None = None
+            if cal_cfg.get("enabled", False) and cal_data is not None:
+                cqr_offsets = fit_cqr_offsets(
+                    y_cal=cal_data["y_val"],
+                    q_preds_cal=cal_data["q_preds"],
+                    pred_mean_cal=cal_data["pred_mean"],
+                    mode=cal_mode,
+                )
+                cqr_lockbox = apply_cqr_offsets(
+                    q_preds=fixed_lockbox_q,
+                    offsets=cqr_offsets,
+                    pred_mean=lockbox_mean_pred,
+                    mode=cal_mode,
+                )
+                for q in quantiles:
+                    tag = _quantile_tag(q)
+                    pred_series.append(
+                        pl.Series(f"cqr_{tag}", cqr_lockbox[q], dtype=pl.Float32)
+                    )
+                    mlflow.log_metric(
+                        f"lockbox_cqr_coverage_{tag}",
+                        empirical_coverage(y_lockbox, cqr_lockbox[q]),
+                    )
+
+                offsets_path = artifacts_dir / "cqr_offsets.json"
+                offsets_path.write_text(
+                    json.dumps(
+                        {
+                            "mode": cal_mode,
+                            "offsets": {str(k): v for k, v in cqr_offsets.items()},
+                        },
+                        indent=2,
+                    ),
+                    encoding="utf-8",
+                )
+                cqr_cov_str = " | ".join(
+                    f"{tag.upper()}: {empirical_coverage(y_lockbox, cqr_lockbox[q]):.1%}"
+                    for q in quantiles
+                    for tag in [_quantile_tag(q)]
+                )
+
             lockbox_preds = lockbox_df.select(pred_cols).with_columns(pred_series)
             preds_path = artifacts_dir / "lockbox_predictions.parquet"
             lockbox_preds.write_parquet(preds_path)
@@ -375,6 +430,8 @@ def train_model(config_path: Path = Path("configs/base.yaml")) -> Path | None:
                 f"Crossings fixed: {lockbox_q_metrics['crossing_rate']:.2%}"
             )
             print(f"Lockbox Empirical Coverage -> {cov_str}")
+            if cqr_cov_str is not None:
+                print(f"Lockbox CQR ({cal_mode}) Coverage -> {cqr_cov_str}")
             print(f"Saved models & lockbox predictions -> {artifacts_dir}")
 
         resolved_cfg_path = artifacts_dir / "resolved_config.yaml"

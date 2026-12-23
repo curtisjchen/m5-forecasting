@@ -6,6 +6,7 @@ import pytest
 
 from m5_forecasting.simulation.simulate import (
     aggregate_hierarchy,
+    attach_economics_and_newsvendor,
     compute_critical_ratio,
     interpolate_quantile_forecast,
     simulate_periodic_review,
@@ -67,3 +68,30 @@ def test_periodic_review_carryover_and_hierarchy_conservation() -> None:
     dept_row = hier.filter(pl.col("level") == "department").row(0, named=True)
     assert store_row["total_demand"] == pytest.approx(dept_row["total_demand"])
     assert store_row["fill_rate"] == pytest.approx(16.0 / 18.0)
+
+def test_non_ml_baselines_snaive_and_erp_normal() -> None:
+    df = pl.DataFrame(
+        {
+            "cat_id": ["FOODS"],
+            "pred_p50": [7.0],
+            "pred_p80": [10.0],
+            "pred_p90": [14.0],
+            "pred_p95": [16.0],
+            "sales_rmean_7_s1": [2.0],
+            "sales_rmean_28_s1": [1.5],
+            "sales_rstd_28_s1": [1.0],
+        }
+    )
+    sim_cfg = {
+        "category_economics": {
+            "FOODS": {"gross_margin_rate": 0.25, "weekly_holding_rate": 0.05}
+        },
+        "default_economics": {"gross_margin_rate": 0.30, "weekly_holding_rate": 0.03},
+    }
+    out = attach_economics_and_newsvendor(df, sim_cfg, lead_time_days=7)
+
+    # Seasonal Naive = 7 * 2.0 = 14.0
+    assert out["baseline_snaive"][0] == pytest.approx(14.0)
+
+    # CR = 0.25 / 0.30 = 0.8333... -> z ~= 0.96742 -> 7*1.5 + 0.96742*sqrt(7)*1.0 ~= 13.0596
+    assert out["baseline_erp_normal"][0] == pytest.approx(13.0596, rel=1e-3)

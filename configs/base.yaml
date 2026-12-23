@@ -73,7 +73,16 @@ training:
   tweedie_variance_power: 1.1
 simulation:
   review_period_days: 7
-  policies: ["pred_mean", "pred_p50", "pred_p80", "pred_p90", "pred_p95", "newsvendor"]
+  policies:
+    - "pred_mean"
+    - "pred_p50"
+    - "pred_p80"
+    - "pred_p90"
+    - "pred_p95"
+    - "newsvendor"
+    - "newsvendor_cqr"
+    - "baseline_snaive"
+    - "baseline_erp_normal"
   category_economics:
     FOODS:
       gross_margin_rate: 0.25
@@ -87,3 +96,7 @@ simulation:
   default_economics:
     gross_margin_rate: 0.30
     weekly_holding_rate: 0.03
+
+calibration:
+  enabled: true
+  mode: "scaled"   # "scaled" (normalized by pred_mean + 1) or "additive"
