@@ -95,3 +95,46 @@ def test_non_ml_baselines_snaive_and_erp_normal() -> None:
 
     # CR = 0.25 / 0.30 = 0.8333... -> z ~= 0.96742 -> 7*1.5 + 0.96742*sqrt(7)*1.0 ~= 13.0596
     assert out["baseline_erp_normal"][0] == pytest.approx(13.0596, rel=1e-3)
+
+def test_aggregate_hierarchy_adds_all_stores_only_for_multi_store() -> None:
+    single = pl.DataFrame(
+        {
+            "store_id": ["CA_1"],
+            "cat_id": ["FOODS"],
+            "dept_id": ["FOODS_1"],
+            "policy": ["newsvendor"],
+            "target_sales": [10.0],
+            "units_sold": [9.0],
+            "lost_sales": [1.0],
+            "ending_inv": [0.0],
+            "no_stockout": [0.0],
+            "revenue": [45.0],
+            "holding_cost": [2.0],
+            "stockout_cost": [3.0],
+            "total_cost": [5.0],
+            "net_profit": [20.0],
+        }
+    )
+    single_out = aggregate_hierarchy(single)
+    assert "ALL_STORES" not in single_out["store_id"].to_list()
+
+    multi = pl.concat(
+        [
+            single,
+            single.with_columns(
+                pl.lit("CA_2").alias("store_id"),
+                pl.lit(1.0).alias("no_stockout"),
+                pl.lit(0.0).alias("lost_sales"),
+                pl.lit(10.0).alias("units_sold"),
+            ),
+        ],
+        how="vertical",
+    )
+    multi_out = aggregate_hierarchy(multi)
+    all_row = multi_out.filter(
+        (pl.col("level") == "store") & (pl.col("store_id") == "ALL_STORES")
+    ).row(0, named=True)
+    assert all_row["total_cost"] == pytest.approx(10.0)
+    assert all_row["net_profit"] == pytest.approx(40.0)
+    assert all_row["cycle_service_level"] == pytest.approx(0.5)
+    assert all_row["fill_rate"] == pytest.approx(19.0 / 20.0)

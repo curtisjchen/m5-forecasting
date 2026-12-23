@@ -1,0 +1,38 @@
+{
+  "config": "configs\\base.yaml",
+  "lockbox_cycles": 4,
+  "total_skus": 3049,
+  "point_metrics": {
+    "LightGBM Tweedie": {
+      "wrmsse": 0.7550907319587487,
+      "wape": 0.3309196633011215,
+      "bias": -0.023567783604218292,
+      "n_skus_scored": 3049.0
+    },
+    "28-Day Avg (ERP)": {
+      "wrmsse": 0.7887803734103089,
+      "wape": 0.3527570857216025,
+      "bias": -0.03434965013896526,
+      "n_skus_scored": 3049.0
+    },
+    "Seasonal Naive": {
+      "wrmsse": 0.8850533207060198,
+      "wape": 0.3886507942485708,
+      "bias": -0.03158917502090128,
+      "n_skus_scored": 3049.0
+    }
+  },
+  "probabilistic_metrics": {
+    "LightGBM Raw Quantiles": {
+      "wspl": 0.2977419107814344,
+      "mean_pinball": 1.2328789538042435,
+      "n_skus_scored": 3049.0
+    },
+    "LightGBM CQR Quantiles": {
+      "wspl": 0.2975745811186234,
+      "mean_pinball": 1.2307207173680166,
+      "n_skus_scored": 3049.0
+    }
+  },
+  "per_store_wrmsse": {}
+}

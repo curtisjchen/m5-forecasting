@@ -9,6 +9,7 @@ import numpy as np
 import polars as pl
 import yaml
 
+from m5_forecasting.config import load_config, parse_config_arg
 from m5_forecasting.models.calibration import apply_cqr_offsets, fit_cqr_offsets
 
 
@@ -19,12 +20,6 @@ class FoldSplit:
     train_end: date
     val_start: date
     val_end: date
-
-
-def load_config(config_path: Path) -> dict:
-    """Load YAML configuration from disk."""
-    with config_path.open("r", encoding="utf-8") as f:
-        return yaml.safe_load(f)
 
 
 def generate_rolling_splits(
@@ -443,4 +438,4 @@ def train_model(config_path: Path = Path("configs/base.yaml")) -> Path | None:
 
 
 if __name__ == "__main__":
-    train_model()
+    train_model(parse_config_arg())

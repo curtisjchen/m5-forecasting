@@ -15,7 +15,6 @@ from m5_forecasting.simulation.simulate import (
     simulate_periodic_review,
 )
 
-CONFIG_PATH = Path("configs/base.yaml")
 POLICY_ORDER = [
     "newsvendor",
     "pred_p95",
@@ -97,18 +96,33 @@ def build_frontier_chart(scope_df: pl.DataFrame, scope_label: str) -> go.Figure:
     """Plot Fill Rate (%) vs Holding Cost ($) efficient frontier across policies."""
     pdf = scope_df.to_pandas()
     pdf["fill_rate_pct"] = pdf["fill_rate"] * 100.0
+
+    # Shift/normalize bubble sizes so negative net_profit policies render safely
+    p_min = float(pdf["net_profit"].min())
+    p_span = float(pdf["net_profit"].max()) - p_min
+    if p_span > 0:
+        pdf["bubble_size"] = 8.0 + 28.0 * (pdf["net_profit"] - p_min) / p_span
+    else:
+        pdf["bubble_size"] = 18.0
+
     fig = px.scatter(
         pdf,
         x="holding_cost",
         y="fill_rate_pct",
-        size="net_profit",
+        size="bubble_size",
         color="policy",
         text="policy",
+        hover_data={
+            "net_profit": ":$,.2f",
+            "holding_cost": ":$,.2f",
+            "fill_rate_pct": ":.2f",
+            "bubble_size": False,
+        },
         title=f"Efficient Frontier: Fill Rate vs. Holding Cost ({scope_label})",
         labels={
-            "holding_cost": "Weekly Holding Cost ($)",
+            "holding_cost": "4-Week Holding Cost ($)",
             "fill_rate_pct": "Volume Fill Rate (%)",
-            "net_profit": "Net Profit ($)",
+            "net_profit": "Net Profit",
             "policy": "Policy",
         },
         height=420,
@@ -217,10 +231,23 @@ def main() -> None:
         "untouched 4-week lockbox with periodic-review (R, S) carryover simulation."
     )
 
+    # --- Sidebar: Run Profile ---
+    st.sidebar.header("0. Run Profile")
+    config_files = sorted(Path("configs").glob("*.yaml"))
+    selected_cfg = st.sidebar.selectbox(
+        "Config Profile",
+        options=config_files,
+        format_func=lambda p: p.stem,
+        key="profile_selector",
+    )
+
     try:
-        cfg, base_hier_df, preds_df, cycles_df = load_artifacts(str(CONFIG_PATH))
-    except FileNotFoundError as exc:
-        st.error(str(exc))
+        cfg, base_hier_df, preds_df, cycles_df = load_artifacts(str(selected_cfg))
+    except FileNotFoundError:
+        st.warning(
+            f"Profile `{selected_cfg.name}` hasn't been run yet. "
+            f"Run train.py and simulate.py with `--config {selected_cfg}` first."
+        )
         st.stop()
 
     sim_cfg = cfg["simulation"]
@@ -229,12 +256,16 @@ def main() -> None:
 
     # --- Sidebar: Hierarchy Drilldown ---
     st.sidebar.header("1. Hierarchy Scope")
-    stores = sorted(base_hier_df["store_id"].unique().to_list())
-    selected_store = st.sidebar.selectbox("Store", stores)
+    stores = sorted(
+        base_hier_df["store_id"].unique().to_list(),
+        key=lambda s: (s != "ALL_STORES", s),
+    )
+    selected_store = st.sidebar.selectbox("Store", stores, key="store_selector")
     selected_level = st.sidebar.radio(
         "Aggregation Level",
         options=["store", "category", "department"],
         format_func=str.title,
+        key="level_selector",
     )
 
     store_cats = sorted(
@@ -247,7 +278,11 @@ def main() -> None:
     selected_cat = "ALL"
     selected_dept = "ALL"
     if selected_level in ("category", "department"):
-        selected_cat = st.sidebar.selectbox("Category", store_cats)
+        selected_cat = st.sidebar.selectbox(
+            "Category",
+            store_cats,
+            key="category_selector",
+        )
     if selected_level == "department":
         depts = sorted(
             base_hier_df.filter(
@@ -258,7 +293,11 @@ def main() -> None:
             .unique()
             .to_list()
         )
-        selected_dept = st.sidebar.selectbox("Department", depts)
+        selected_dept = st.sidebar.selectbox(
+            "Department",
+            depts,
+            key="dept_selector",
+        )
 
     # --- Sidebar: Live Margin & Holding Cost Sliders ---
     st.sidebar.divider()
@@ -276,6 +315,7 @@ def main() -> None:
                 value=float(defaults["gross_margin_rate"]) * 100.0,
                 step=1.0,
                 disabled=not use_custom,
+                key=f"margin_{cat}",
             )
             holding_pct = st.slider(
                 f"{cat} Weekly Holding (%)",
@@ -284,6 +324,7 @@ def main() -> None:
                 value=float(defaults["weekly_holding_rate"]) * 100.0,
                 step=0.5,
                 disabled=not use_custom,
+                key=f"holding_{cat}",
             )
             cr = compute_critical_ratio(margin_pct / 100.0, holding_pct / 100.0)
             st.caption(f"Optimal Target Quantile (CR): **P{cr * 100:.1f}**")
@@ -396,19 +437,30 @@ def main() -> None:
         )
 
     with tab2:
-        child_level = "category" if selected_level == "store" else "department"
-        child_col = "cat_id" if child_level == "category" else "dept_id"
-
-        hier_slice = active_hier_df.filter(
-            (pl.col("level") == child_level)
-            & (pl.col("store_id") == selected_store)
-            & (
-                pl.col("policy").is_in(
-                    ["baseline_snaive", "baseline_erp_normal", "pred_mean", "newsvendor"]
-                )
-            ))
-        if selected_cat != "ALL" and child_level == "department":
-            hier_slice = hier_slice.filter(pl.col("cat_id") == selected_cat)
+        compare_policies = [
+            "baseline_snaive",
+            "baseline_erp_normal",
+            "pred_mean",
+            "newsvendor",
+        ]
+        if selected_store == "ALL_STORES" and selected_level == "store":
+            child_level = "store"
+            child_col = "store_id"
+            hier_slice = active_hier_df.filter(
+                (pl.col("level") == "store")
+                & (pl.col("store_id") != "ALL_STORES")
+                & pl.col("policy").is_in(compare_policies)
+            )
+        else:
+            child_level = "category" if selected_level == "store" else "department"
+            child_col = "cat_id" if child_level == "category" else "dept_id"
+            hier_slice = active_hier_df.filter(
+                (pl.col("level") == child_level)
+                & (pl.col("store_id") == selected_store)
+                & pl.col("policy").is_in(compare_policies)
+            )
+            if selected_cat != "ALL" and child_level == "department":
+                hier_slice = hier_slice.filter(pl.col("cat_id") == selected_cat)
 
         fig_hier = px.bar(
             hier_slice.to_pandas(),
@@ -416,7 +468,7 @@ def main() -> None:
             y="total_cost",
             color="policy",
             barmode="group",
-            title=f"Total Cost by {child_level.title()} — Point Mean vs. P90 vs. Newsvendor",
+            title=f"Total Cost by {child_level.title()} — Baselines vs. Newsvendor",
             labels={
                 child_col: child_level.title(),
                 "total_cost": "4-Week Total Cost ($)",
@@ -428,31 +480,46 @@ def main() -> None:
         st.dataframe(hier_slice.to_pandas(), width="stretch", hide_index=True)
 
     with tab3:
-        sku_pool = preds_df.filter(pl.col("store_id") == selected_store)
+        sku_pool = (
+            preds_df
+            if selected_store == "ALL_STORES"
+            else preds_df.filter(pl.col("store_id") == selected_store)
+        )
         if selected_cat != "ALL":
             sku_pool = sku_pool.filter(pl.col("cat_id") == selected_cat)
         if selected_dept != "ALL":
             sku_pool = sku_pool.filter(pl.col("dept_id") == selected_dept)
 
-        top_skus = (
-            sku_pool.group_by("item_id")
+        top_series = (
+            sku_pool.group_by(["store_id", "item_id"])
             .agg(pl.col("target_sales").sum().alias("vol"))
             .sort("vol", descending=True)
-            .head(50)["item_id"]
-            .to_list()
+            .head(50)
         )
-        selected_sku = st.selectbox(
-            "Select SKU (Top 50 by lockbox volume in current scope)", top_skus
+        series_options = [
+            (r["store_id"], r["item_id"]) for r in top_series.iter_rows(named=True)
+        ]
+        sel_store_sku, sel_item = st.selectbox(
+            "Select SKU (Top 50 by lockbox volume in current scope)",
+            options=series_options,
+            format_func=lambda pair: (
+                f"{pair[1]} ({pair[0]})" if selected_store == "ALL_STORES" else pair[1]
+            ),
+            key="sku_selector",
         )
-        sku_df = sku_pool.filter(pl.col("item_id") == selected_sku)
+        sku_df = sku_pool.filter(
+            (pl.col("store_id") == sel_store_sku) & (pl.col("item_id") == sel_item)
+        )
 
         p90_cov = float((sku_df["target_sales"] <= sku_df["pred_p90"]).mean())
+        avg_price = sku_df["sell_price"].mean()
         st.caption(
-            f"SKU `{selected_sku}` | Avg Price: **${sku_df['sell_price'].mean():.2f}** | "
+            f"SKU `{sel_item}` ({sel_store_sku}) | Avg Price: **${avg_price:.2f}** | "
             f"Lockbox P90 Coverage: **{p90_cov:.1%}**"
         )
+
         st.plotly_chart(
-            build_sku_fan_chart(sku_df, selected_sku),
+            build_sku_fan_chart(sku_df, f"{sel_item} ({sel_store_sku})"),
             width="stretch",
         )
 

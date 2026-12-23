@@ -4,8 +4,8 @@ from statistics import NormalDist
 
 import numpy as np
 import polars as pl
-import yaml
 
+from m5_forecasting.config import load_config, parse_config_arg
 from m5_forecasting.models.train import compute_point_metrics
 
 QUANTILE_GRID = [
@@ -21,11 +21,6 @@ CQR_QUANTILE_GRID = [
     (0.90, "cqr_p90"),
     (0.95, "cqr_p95"),
 ]
-
-def load_config(config_path: Path) -> dict:
-    """Load YAML configuration from disk."""
-    with config_path.open("r", encoding="utf-8") as f:
-        return yaml.safe_load(f)
 
 
 def compute_critical_ratio(underage_rate: float, overage_rate: float) -> float:
@@ -258,7 +253,7 @@ def simulate_periodic_review(
     return pl.concat(results, how="vertical")
 
 
-def aggregate_hierarchy(sim_df: pl.DataFrame) -> pl.DataFrame:
+def _aggregate_levels(sim_df: pl.DataFrame) -> pl.DataFrame:
     """Roll up SKU-cycle simulation outcomes to store, category, and department levels."""
     sim_df = sim_df.with_columns(
         pl.col("store_id").cast(pl.String),
@@ -324,6 +319,20 @@ def aggregate_hierarchy(sim_df: pl.DataFrame) -> pl.DataFrame:
         ["level", "store_id", "cat_id", "dept_id", "total_cost"]
     )
 
+def aggregate_hierarchy(sku_cycles: pl.DataFrame) -> pl.DataFrame:
+    """Aggregate SKU-cycle simulation outputs to store, category, and department levels.
+
+    When multiple stores are present, also appends an exact `ALL_STORES` roll-up
+    at all three hierarchy levels.
+    """
+    base = sku_cycles.with_columns(pl.col("store_id").cast(pl.String))
+    frames = [_aggregate_levels(base)]
+
+    if base["store_id"].n_unique() > 1:
+        rolled = base.with_columns(pl.lit("ALL_STORES").alias("store_id"))
+        frames.append(_aggregate_levels(rolled))
+
+    return pl.concat(frames, how="vertical")
 
 def run_simulation(config_path: Path = Path("configs/base.yaml")) -> Path:
     """Run all configured stocking policies on lockbox predictions and save rollups."""
@@ -376,20 +385,30 @@ def run_simulation(config_path: Path = Path("configs/base.yaml")) -> Path:
     sku_sim_df.write_parquet(sku_out)
     hierarchy_df.write_parquet(hier_out)
 
-    store_summary = hierarchy_df.filter(pl.col("level") == "store").sort("total_cost")
+    store_summary = hierarchy_df.filter(pl.col("level") == "store")
+    store_ids = sorted(
+        store_summary["store_id"].unique().to_list(),
+        key=lambda s: (s != "ALL_STORES", s),
+    )
+
     print("\nStore-Level Policy Comparison (Sorted by Lowest Total Cost):")
     print(
-        f"{'Policy':<20} | {'Fill Rate':>9} | {'CSL':>7} | "
+        f"{'Store':<10} | {'Policy':<20} | {'Fill Rate':>9} | {'CSL':>7} | "
         f"{'Holding $':>10} | {'Stockout $':>10} | {'Total Cost $':>12} | {'Net Profit $':>12}"
     )
-    print("-" * 96)
-    for row in store_summary.iter_rows(named=True):
-        print(
-            f"{row['policy']:<20} | {row['fill_rate']:>8.2%} | "
-            f"{row['cycle_service_level']:>6.1%} | "
-            f"{row['holding_cost']:>10,.2f} | {row['stockout_cost']:>10,.2f} | "
-            f"{row['total_cost']:>12,.2f} | {row['net_profit']:>12,.2f}"
-        )
+    print("-" * 110)
+
+    for idx, store in enumerate(store_ids):
+        if idx > 0:
+            print("-" * 110)
+        s_rows = store_summary.filter(pl.col("store_id") == store).sort("total_cost")
+        for r in s_rows.iter_rows(named=True):
+            print(
+                f"{r['store_id']:<10} | {r['policy']:<20} | {r['fill_rate']:>8.2%} | "
+                f"{r['cycle_service_level']:>6.1%} | {r['holding_cost']:>10,.2f} | "
+                f"{r['stockout_cost']:>10,.2f} | {r['total_cost']:>12,.2f} | "
+                f"{r['net_profit']:>12,.2f}"
+            )
 
     print(f"\nSaved simulation artifacts -> {hier_out} & {sku_out}")
     return hier_out
@@ -397,4 +416,4 @@ def run_simulation(config_path: Path = Path("configs/base.yaml")) -> Path:
 
 
 if __name__ == "__main__":
-    run_simulation()
+    run_simulation(parse_config_arg())

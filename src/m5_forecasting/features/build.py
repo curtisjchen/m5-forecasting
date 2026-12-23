@@ -2,13 +2,8 @@ from collections.abc import Callable
 from pathlib import Path
 
 import polars as pl
-import yaml
 
-
-def load_config(config_path: Path) -> dict:
-    """Load YAML configuration from disk."""
-    with config_path.open("r", encoding="utf-8") as f:
-        return yaml.safe_load(f)
+from m5_forecasting.config import load_config, parse_config_arg
 
 
 def add_lead_time_target(lf: pl.LazyFrame, *, lead_time_days: int) -> pl.LazyFrame:
@@ -128,6 +123,68 @@ def add_lead_time_covariates(
         .alias("lt_event_days"),
     )
 
+def add_snap_features(lf: pl.LazyFrame, *, lead_time_days: int) -> pl.LazyFrame:
+    """Add state-matched origin-day and 7-day lead-time SNAP indicators (CA, TX, WI)."""
+    fwd_shift = -(lead_time_days - 1)
+    snap_expr = (
+        pl.when(pl.col("state_id") == "CA")
+        .then(pl.col("snap_CA"))
+        .when(pl.col("state_id") == "TX")
+        .then(pl.col("snap_TX"))
+        .when(pl.col("state_id") == "WI")
+        .then(pl.col("snap_WI"))
+        .otherwise(0)
+        .cast(pl.Int8)
+    )
+    return lf.with_columns(
+        snap_expr.alias("is_snap_day"),
+        snap_expr.rolling_sum(window_size=lead_time_days)
+        .shift(fwd_shift)
+        .over("id")
+        .cast(pl.Int8)
+        .alias("lt_snap_days"),
+    )
+
+
+def add_cross_store_features(
+    lf: pl.LazyFrame,
+    *,
+    lead_time_days: int = 7,
+    by_state: bool = False,
+) -> pl.LazyFrame:
+    """Add leak-free leave-one-out peer-store demand and relative price features."""
+    group_cols = ["item_id", "state_id", "date"] if by_state else ["item_id", "date"]
+    n_7 = pl.col("sales_rmean_7_s1").count().over(group_cols)
+    n_28 = pl.col("sales_rmean_28_s1").count().over(group_cols)
+
+    return lf.with_columns(
+        pl.when(n_7 > 1)
+        .then(
+            (
+                pl.col("sales_rmean_7_s1").sum().over(group_cols)
+                - pl.col("sales_rmean_7_s1")
+            )
+            / (n_7 - 1)
+        )
+        .otherwise(None)
+        .cast(pl.Float32)
+        .alias("item_peer_rmean_7_s1"),
+        pl.when(n_28 > 1)
+        .then(
+            (
+                pl.col("sales_rmean_28_s1").sum().over(group_cols)
+                - pl.col("sales_rmean_28_s1")
+            )
+            / (n_28 - 1)
+        )
+        .otherwise(None)
+        .cast(pl.Float32)
+        .alias("item_peer_rmean_28_s1"),
+        (pl.col("sell_price") / pl.col("sell_price").mean().over(group_cols))
+        .cast(pl.Float32)
+        .alias("price_rel_state"),
+    )
+
 
 FEATURE_REGISTRY: dict[str, Callable[..., pl.LazyFrame]] = {
     "lags": add_lag_features,
@@ -135,6 +192,8 @@ FEATURE_REGISTRY: dict[str, Callable[..., pl.LazyFrame]] = {
     "price": add_price_features,
     "calendar": add_calendar_features,
     "lead_time_covariates": add_lead_time_covariates,
+    "snap": add_snap_features,
+    "cross_store": add_cross_store_features,
 }
 
 
@@ -181,4 +240,4 @@ def build_features(config_path: Path = Path("configs/base.yaml")) -> Path:
 
 
 if __name__ == "__main__":
-    build_features()
+    build_features(parse_config_arg())

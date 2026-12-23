@@ -1,0 +1,59 @@
+{
+  "config": "configs\\ca_all.yaml",
+  "lockbox_cycles": 4,
+  "total_skus": 12196,
+  "point_metrics": {
+    "LightGBM Tweedie": {
+      "wrmsse": 0.7683645947427679,
+      "wape": 0.3215774360986721,
+      "bias": -0.010474281006986752,
+      "n_skus_scored": 12196.0
+    },
+    "28-Day Avg (ERP)": {
+      "wrmsse": 0.807615632735753,
+      "wape": 0.34351256490054405,
+      "bias": -0.019668551272399904,
+      "n_skus_scored": 12196.0
+    },
+    "Seasonal Naive": {
+      "wrmsse": 0.9048065068125282,
+      "wape": 0.38268426321875654,
+      "bias": -0.020983539126588076,
+      "n_skus_scored": 12196.0
+    }
+  },
+  "probabilistic_metrics": {
+    "LightGBM Raw Quantiles": {
+      "wspl": 0.33582039628344973,
+      "mean_pinball": 1.1375605453880817,
+      "n_skus_scored": 12196.0
+    },
+    "LightGBM CQR Quantiles": {
+      "wspl": 0.3357379478290168,
+      "mean_pinball": 1.1377005483118914,
+      "n_skus_scored": 12196.0
+    }
+  },
+  "per_store_wrmsse": {
+    "CA_1": {
+      "LightGBM Tweedie": 0.7525684474470422,
+      "28-Day Avg (ERP)": 0.7887803734103092,
+      "Seasonal Naive": 0.88505332070602
+    },
+    "CA_2": {
+      "LightGBM Tweedie": 0.8175375731002477,
+      "28-Day Avg (ERP)": 0.852560196545135,
+      "Seasonal Naive": 0.9733167540941191
+    },
+    "CA_3": {
+      "LightGBM Tweedie": 0.7382212765236738,
+      "28-Day Avg (ERP)": 0.787014355841099,
+      "Seasonal Naive": 0.8439930968782563
+    },
+    "CA_4": {
+      "LightGBM Tweedie": 0.7891528127841553,
+      "28-Day Avg (ERP)": 0.8172684958061489,
+      "Seasonal Naive": 0.9757094195785878
+    }
+  }
+}

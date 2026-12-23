@@ -1,0 +1,22 @@
+extends: base.yaml
+
+paths:
+  processed_dir: "data/processed/ca_all"
+  artifacts_dir: "artifacts/ca_all"
+
+# Match the exact store-filter key you use in configs/base.yaml
+data:
+  stores: ["CA_1", "CA_2", "CA_3", "CA_4"]
+
+training:
+  experiment_name: "m5_ca_all_probabilistic"
+  extra_categorical_cols:
+    - "store_id"
+  extra_feature_cols:
+    - "store_id"
+    - "item_peer_rmean_7_s1"
+    - "item_peer_rmean_28_s1"
+    - "price_rel_state"
+features:
+  steps:
+    cross_store: {}

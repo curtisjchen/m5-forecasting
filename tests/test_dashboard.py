@@ -3,7 +3,11 @@ from datetime import date
 import polars as pl
 import pytest
 
-from m5_forecasting.app.dashboard import filter_hierarchy_scope, run_live_scenario
+from m5_forecasting.app.dashboard import (
+    build_frontier_chart,
+    filter_hierarchy_scope,
+    run_live_scenario,
+)
 
 
 def test_filter_hierarchy_scope_and_live_scenario() -> None:
@@ -47,3 +51,15 @@ def test_filter_hierarchy_scope_and_live_scenario() -> None:
     assert store_scope.height == 2
     assert dept_scope.height == 2
     assert store_scope["total_cost"].min() == pytest.approx(dept_scope["total_cost"].min())
+
+def test_build_frontier_chart_handles_negative_net_profit() -> None:
+    df = pl.DataFrame(
+        {
+            "policy": ["newsvendor", "pred_p95"],
+            "holding_cost": [5000.0, 18000.0],
+            "fill_rate": [0.96, 0.985],
+            "net_profit": [12500.0, -8249.43],
+        }
+    )
+    fig = build_frontier_chart(df, "ALL_STORES / HOBBIES")
+    assert len(fig.data) == 2

@@ -1,19 +1,33 @@
-# Python-generated files
+# Virtual environments & Python caches
+.venv/
 __pycache__/
-*.py[oc]
-build/
+*.py[cod]
+.pytest_cache/
+.ruff_cache/
+*.egg-info/
 dist/
-wheels/
-*.egg-info
+build/
 
-# Virtual environments
-.venv
+# Raw & processed M5 datasets (40 MB - 415 MB Parquet / CSVs)
+data/raw/*
+!data/raw/.gitkeep
+data/processed/*
+!data/processed/.gitkeep
 
-# M5 data, artifacts, and OS files
-data/
-artifacts/
+# Heavy model & simulation binaries (keep JSON/YAML run summaries trackable)
+artifacts/**/*.parquet
+artifacts/**/*.pkl
+artifacts/**/*.joblib
+artifacts/**/*.txt
+artifacts/**/*.bin
+
+# MLflow local tracking store
 mlruns/
+mlartifacts/
+mlflow.db
+
+# OS & IDE files
 .DS_Store
 Thumbs.db
-
-mlflow.db
+.vscode/
+.idea/

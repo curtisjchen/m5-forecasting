@@ -1,0 +1,89 @@
+{
+  "config": "configs\\all_stores.yaml",
+  "lockbox_cycles": 4,
+  "total_skus": 30490,
+  "point_metrics": {
+    "LightGBM Tweedie": {
+      "wrmsse": 0.7679889026819217,
+      "wape": 0.32755835092055774,
+      "bias": -0.015281077164460394,
+      "n_skus_scored": 30490.0
+    },
+    "28-Day Avg (ERP)": {
+      "wrmsse": 0.8157852992209438,
+      "wape": 0.3524572158260384,
+      "bias": -0.026043942056596645,
+      "n_skus_scored": 30490.0
+    },
+    "Seasonal Naive": {
+      "wrmsse": 0.915178273179599,
+      "wape": 0.38972604989570847,
+      "bias": -0.02558263668763447,
+      "n_skus_scored": 30490.0
+    }
+  },
+  "probabilistic_metrics": {
+    "LightGBM Raw Quantiles": {
+      "wspl": 0.3240106471251641,
+      "mean_pinball": 1.1029421182946515,
+      "n_skus_scored": 30490.0
+    },
+    "LightGBM CQR Quantiles": {
+      "wspl": 0.3238784554325325,
+      "mean_pinball": 1.102871155942096,
+      "n_skus_scored": 30490.0
+    }
+  },
+  "per_store_wrmsse": {
+    "CA_1": {
+      "LightGBM Tweedie": 0.7546068631446066,
+      "28-Day Avg (ERP)": 0.788780373410309,
+      "Seasonal Naive": 0.8850533207060199
+    },
+    "CA_2": {
+      "LightGBM Tweedie": 0.81996583517864,
+      "28-Day Avg (ERP)": 0.8525601965451353,
+      "Seasonal Naive": 0.973316754094119
+    },
+    "CA_3": {
+      "LightGBM Tweedie": 0.7441061246803873,
+      "28-Day Avg (ERP)": 0.7870143558410989,
+      "Seasonal Naive": 0.8439930968782563
+    },
+    "CA_4": {
+      "LightGBM Tweedie": 0.7936341787978052,
+      "28-Day Avg (ERP)": 0.8172684958061489,
+      "Seasonal Naive": 0.9757094195785878
+    },
+    "TX_1": {
+      "LightGBM Tweedie": 0.7420294915821295,
+      "28-Day Avg (ERP)": 0.7869015736172982,
+      "Seasonal Naive": 0.886381041431004
+    },
+    "TX_2": {
+      "LightGBM Tweedie": 0.721859507806931,
+      "28-Day Avg (ERP)": 0.7465321243909356,
+      "Seasonal Naive": 0.8332367493370196
+    },
+    "TX_3": {
+      "LightGBM Tweedie": 0.8099928453319429,
+      "28-Day Avg (ERP)": 0.854244119343833,
+      "Seasonal Naive": 0.9465261023887832
+    },
+    "WI_1": {
+      "LightGBM Tweedie": 0.7825750233532347,
+      "28-Day Avg (ERP)": 0.8153014841023536,
+      "Seasonal Naive": 0.944224530833297
+    },
+    "WI_2": {
+      "LightGBM Tweedie": 0.7997769335684699,
+      "28-Day Avg (ERP)": 0.9209604644894358,
+      "Seasonal Naive": 1.0168397591915124
+    },
+    "WI_3": {
+      "LightGBM Tweedie": 0.7157849167407302,
+      "28-Day Avg (ERP)": 0.7783522778336718,
+      "Seasonal Naive": 0.8864730345216748
+    }
+  }
+}

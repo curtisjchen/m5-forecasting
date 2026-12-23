@@ -1,0 +1,132 @@
+paths:
+  raw_dir: data/raw
+  processed_dir: data/processed/all_stores
+  artifacts_dir: artifacts/all_stores
+data:
+  sales_file: sales_train_evaluation.csv
+  stores:
+  - CA_1
+  - CA_2
+  - CA_3
+  - CA_4
+  - TX_1
+  - TX_2
+  - TX_3
+  - WI_1
+  - WI_2
+  - WI_3
+features:
+  lead_time_days: 7
+  steps:
+    lags:
+      windows:
+      - 1
+      - 7
+      - 14
+      - 28
+    rolling:
+      shift: 1
+      windows:
+      - 7
+      - 28
+    price:
+      pct_change_windows:
+      - 7
+      - 28
+    calendar: {}
+    lead_time_covariates: {}
+    snap: {}
+    cross_store:
+      by_state: true
+training:
+  experiment_name: m5_all_stores_probabilistic
+  lead_time_days: 7
+  test_days: 28
+  evaluate_lockbox: true
+  train_days: 365
+  quantiles:
+  - 0.5
+  - 0.8
+  - 0.9
+  - 0.95
+  cv:
+    n_folds: 4
+    val_days: 28
+    step_days: 90
+  categorical_cols:
+  - item_id
+  - dept_id
+  - cat_id
+  - store_id
+  - state_id
+  feature_cols:
+  - item_id
+  - dept_id
+  - cat_id
+  - store_id
+  - state_id
+  - sell_price
+  - wday
+  - month
+  - year
+  - day_of_month
+  - is_weekend
+  - has_event
+  - lt_avg_price
+  - lt_min_price
+  - lt_weekend_days
+  - lt_event_days
+  - sales_lag_1
+  - sales_lag_7
+  - sales_lag_14
+  - sales_lag_28
+  - sales_rmean_7_s1
+  - sales_rstd_7_s1
+  - sales_rmean_28_s1
+  - sales_rstd_28_s1
+  - price_pct_change_7
+  - price_pct_change_28
+  - is_snap_day
+  - lt_snap_days
+  - item_peer_rmean_7_s1
+  - item_peer_rmean_28_s1
+  - price_rel_state
+  lgbm_base_params:
+    learning_rate: 0.05
+    num_leaves: 127
+    n_estimators: 500
+    subsample_for_bin: 50000
+    colsample_bytree: 0.8
+    subsample: 0.8
+    random_state: 42
+    n_jobs: -1
+    verbose: -1
+  tweedie_variance_power: 1.1
+simulation:
+  review_period_days: 7
+  policies:
+  - pred_mean
+  - pred_p50
+  - pred_p80
+  - pred_p90
+  - pred_p95
+  - newsvendor
+  - newsvendor_cqr
+  - baseline_snaive
+  - baseline_erp_normal
+  category_economics:
+    FOODS:
+      gross_margin_rate: 0.25
+      weekly_holding_rate: 0.05
+    HOUSEHOLD:
+      gross_margin_rate: 0.35
+      weekly_holding_rate: 0.03
+    HOBBIES:
+      gross_margin_rate: 0.45
+      weekly_holding_rate: 0.025
+  default_economics:
+    gross_margin_rate: 0.3
+    weekly_holding_rate: 0.03
+calibration:
+  enabled: true
+  mode: scaled

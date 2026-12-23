@@ -1,0 +1,42 @@
+extends: base.yaml
+
+paths:
+  processed_dir: data/processed/all_stores
+  artifacts_dir: artifacts/all_stores
+
+data:
+  stores:
+    - CA_1
+    - CA_2
+    - CA_3
+    - CA_4
+    - TX_1
+    - TX_2
+    - TX_3
+    - WI_1
+    - WI_2
+    - WI_3
+
+features:
+  steps:
+    snap: {}
+    cross_store:
+      by_state: true
+
+training:
+  experiment_name: "m5_all_stores_probabilistic"
+  extra_categorical_cols:
+    - "store_id"
+    - "state_id"
+  exclude_feature_cols:
+    - "snap_CA"
+  extra_feature_cols:
+    - "store_id"
+    - "state_id"
+    - "is_snap_day"
+    - "lt_snap_days"
+    - "item_peer_rmean_7_s1"
+    - "item_peer_rmean_28_s1"
+    - "price_rel_state"
+  lgbm_base_params:
+    num_leaves: 127
